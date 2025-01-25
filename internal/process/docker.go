@@ -3,6 +3,7 @@ package process
 import (
 	"automation/v/db"
 	"automation/v/internal/models"
+	"automation/v/queue"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -143,5 +144,14 @@ func (c *Credentials) DockerInit(fullname string) (*client.Client, error) {
 			fmt.Printf("Container %s details saved successfully for image %s.\n", containerName, fullname)
 		}
 	}
+
+	record := models.Records{
+		Event:     "Updated",
+		Operation: "Insert",
+		Time:      time.Now(),
+	}
+
+	queue.BindQueue(&record)
+
 	return cli, err
 }
