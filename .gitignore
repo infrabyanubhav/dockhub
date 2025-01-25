@@ -1,3 +1,2 @@
 # Ignore Go module files
-go.mod
 go.sum
