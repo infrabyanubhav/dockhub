@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"time"
 
@@ -98,6 +99,8 @@ func GetImageDetails(imageName, imageID string) (*Image, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	fmt.Print(&result)
 
 	return &result, nil
 }

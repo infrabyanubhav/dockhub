@@ -4,6 +4,7 @@ import (
 	"automation/v/db"
 	"automation/v/internal/models"
 	"automation/v/internal/process"
+	"automation/v/queue"
 	"fmt"
 	"net/http"
 
@@ -15,6 +16,11 @@ func main() {
 	server := gin.Default()
 	db.InitDB("mongodb://localhost:27017", "dockhub")
 	cmds := models.Webhook{}
+	ch, err := queue.OpenExchange()
+	if err != nil {
+		fmt.Println(err)
+	}
+	fmt.Printf("Successfully created an exchange")
 
 	// Define credentials for Docker registry login
 	cred := &process.Credentials{
@@ -30,7 +36,7 @@ func main() {
 		ctx.ShouldBindJSON(&cmds)
 
 		cmds.Save()
-		_, err := cred.DockerInit(cmds.Events[0].FullName)
+		_, err := cred.DockerInit(cmds.Events[0].FullName, ch)
 		if err != nil {
 			fmt.Print(err)
 		}
@@ -41,7 +47,7 @@ func main() {
 	})
 
 	// Start the Gin server on port 1200
-	err := server.Run(":1200")
+	err = server.Run(":1200")
 	if err != nil {
 		fmt.Printf("Error starting server: %v\n", err)
 	}

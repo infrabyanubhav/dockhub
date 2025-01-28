@@ -15,6 +15,7 @@ import (
 	"github.com/docker/docker/api/types/image"
 	"github.com/docker/docker/api/types/registry"
 	"github.com/docker/docker/client"
+	amqp "github.com/rabbitmq/amqp091-go"
 	"go.mongodb.org/mongo-driver/mongo"
 )
 
@@ -25,7 +26,7 @@ type Credentials struct {
 }
 
 // DockerInit initializes Docker client, pulls the image, and saves associated container info to MongoDB
-func (c *Credentials) DockerInit(fullname string) (*client.Client, error) {
+func (c *Credentials) DockerInit(fullname string, ch *amqp.Channel) (*client.Client, error) {
 	fmt.Println("Initiating call to Docker daemon.")
 
 	// Docker registry authentication
@@ -84,6 +85,7 @@ func (c *Credentials) DockerInit(fullname string) (*client.Client, error) {
 		return nil, fmt.Errorf("error getting containers: %v", err)
 	}
 
+	var nameaddr string = ""
 	// For each container, gather details and save them
 	for _, container := range containers {
 		// Normalize the image name by removing the @sha256 part
@@ -94,7 +96,8 @@ func (c *Credentials) DockerInit(fullname string) (*client.Client, error) {
 			continue
 		}
 
-		if containerDetails.Config.Image == fmt.Sprintf("%s/%s/%s", "registry.cybersolindev.com", models.Hooklist[0].Events[0].RepoName, fullname) {
+		nameaddr = fmt.Sprintf("%s/%s/%s", "registry.cybersolindev.com", models.Hooklist[0].Events[0].RepoName, fullname)
+		if containerDetails.Config.Image == nameaddr {
 			// Fetch container health status (check if health is configured)
 
 			health := "unknown"
@@ -142,16 +145,18 @@ func (c *Credentials) DockerInit(fullname string) (*client.Client, error) {
 				continue
 			}
 			fmt.Printf("Container %s details saved successfully for image %s.\n", containerName, fullname)
+
+			record := models.Records{
+				Event:     "Updated",
+				Operation: "Insert",
+				ImageName: fullname,
+				ImageId:   imageID,
+				Time:      time.Now(),
+			}
+			queue.BindQueue(&record, ch)
+
 		}
 	}
-
-	record := models.Records{
-		Event:     "Updated",
-		Operation: "Insert",
-		Time:      time.Now(),
-	}
-
-	queue.BindQueue(&record)
 
 	return cli, err
 }
