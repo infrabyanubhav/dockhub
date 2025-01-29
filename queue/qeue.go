@@ -13,9 +13,11 @@ import (
 
 // failOnError logs errors but doesn't panic.
 func failOnError(err error, msg string) {
+
 	if err != nil {
 		log.Printf("%s: %s", msg, err)
 	}
+
 }
 
 // SetupRabbitMQ sets up the RabbitMQ connection, declares an exchange, and returns the channel.
@@ -23,14 +25,14 @@ func OpenExchange() (*amqp.Channel, error) {
 	// Connect to RabbitMQ
 	conn, err := amqp.Dial("amqp://guest:guest@localhost:5672/")
 	if err != nil {
-		return  nil, fmt.Errorf("failed to connect to RabbitMQ: %w", err)
+		return nil, fmt.Errorf("failed to connect to RabbitMQ: %w", err)
 	}
 
 	// Open a channel
 	ch, err := conn.Channel()
 	if err != nil {
 		conn.Close()
-		return  nil, fmt.Errorf("failed to open a channel: %w", err)
+		return nil, fmt.Errorf("failed to open a channel: %w", err)
 	}
 
 	// Declare an exchange
@@ -43,10 +45,11 @@ func OpenExchange() (*amqp.Channel, error) {
 		false,    // no-wait
 		nil,      // arguments
 	)
+
 	if err != nil {
 		ch.Close()
 		conn.Close()
-		return  nil, fmt.Errorf("failed to declare an exchange: %w", err)
+		return nil, fmt.Errorf("failed to declare an exchange: %w", err)
 	}
 
 	return ch, nil
@@ -54,6 +57,7 @@ func OpenExchange() (*amqp.Channel, error) {
 
 // BindQueue serializes a record and publishes it to the exchange.
 func BindQueue(record *models.Records, ch *amqp.Channel) error {
+
 	// Serialize the record into JSON
 	body, err := json.Marshal(record)
 	if err != nil {
@@ -81,5 +85,9 @@ func BindQueue(record *models.Records, ch *amqp.Channel) error {
 	}
 
 	log.Printf("[x] Sent: %s", body)
+
+	record = nil
+
 	return nil
+
 }

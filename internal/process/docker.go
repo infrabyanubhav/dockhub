@@ -91,12 +91,14 @@ func (c *Credentials) DockerInit(fullname string, ch *amqp.Channel) (*client.Cli
 		// Normalize the image name by removing the @sha256 part
 
 		containerDetails, err := cli.ContainerInspect(ctx, container.ID)
+
 		if err != nil {
 			fmt.Printf("Error inspecting container %s: %v\n", container.ID, err)
 			continue
 		}
 
 		nameaddr = fmt.Sprintf("%s/%s/%s", "registry.cybersolindev.com", models.Hooklist[0].Events[0].RepoName, fullname)
+
 		if containerDetails.Config.Image == nameaddr {
 			// Fetch container health status (check if health is configured)
 
@@ -106,6 +108,7 @@ func (c *Credentials) DockerInit(fullname string, ch *amqp.Channel) (*client.Cli
 			}
 
 			// Collect container info
+
 			containerID := container.ID
 			containerName := container.Names[0]
 			status := container.Status
@@ -117,9 +120,12 @@ func (c *Credentials) DockerInit(fullname string, ch *amqp.Channel) (*client.Cli
 
 			// Check if the container is already saved in MongoDB
 			existingImage, err := db.GetImageDetails(fullname, imageID)
+
 			if err != nil && err != mongo.ErrNoDocuments {
+
 				fmt.Printf("Error retrieving image details from DB: %v\n", err)
 				continue
+
 			}
 
 			// Check if the container is already associated with the image
@@ -140,23 +146,25 @@ func (c *Credentials) DockerInit(fullname string, ch *amqp.Channel) (*client.Cli
 
 			// Save the container info along with the image ID in MongoDB
 			err = db.AddNewImageIDAndContainer(fullname, imageID, containerID, containerName, status, health, createdAt, ports)
+
 			if err != nil {
 				fmt.Printf("Error saving container %s details to DB: %v\n", containerName, err)
 				continue
 			}
 			fmt.Printf("Container %s details saved successfully for image %s.\n", containerName, fullname)
 
-			record := models.Records{
-				Event:     "Updated",
-				Operation: "Insert",
-				ImageName: fullname,
-				ImageId:   imageID,
-				Time:      time.Now(),
-			}
-			queue.BindQueue(&record, ch)
-
 		}
+
 	}
+
+	record := models.Records{
+		Event:     "Updated",
+		Operation: "Insert",
+		ImageName: fullname,
+		ImageId:   imageID,
+		Time:      time.Now()}
+
+	queue.BindQueue(&record, ch)
 
 	return cli, err
 }
