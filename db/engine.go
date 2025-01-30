@@ -1,6 +1,7 @@
 package db
 
 import (
+	"automation/v/internal/models"
 	"context"
 	"errors"
 	"fmt"
@@ -40,12 +41,21 @@ var db *mongo.Database
 
 // InitDB initializes MongoDB client and database
 func InitDB(uri, dbName string) {
+	fmt.Println("InitDB function called") // Debug print
+
 	client, err := mongo.Connect(context.TODO(), options.Client().ApplyURI(uri))
 	if err != nil {
-		log.Fatal(err)
+		log.Fatalf("MongoDB Connection Failed: %v", err)
 	}
 
+	err = client.Ping(context.TODO(), nil)
+	if err != nil {
+		log.Fatalf("MongoDB Ping Failed: %v", err)
+	}
+
+	fmt.Println("MongoDB Connected Successfully")
 	db = client.Database(dbName)
+
 }
 
 // AddNewImageIDAndContainer adds a new image ID and container information to MongoDB
@@ -69,7 +79,8 @@ func AddNewImageIDAndContainer(imageName, imageID, containerID, containerName, s
 	}
 
 	// Find the image document by name and update it
-	filter := bson.M{"image_name": imageName}
+	filter := bson.M{"image_name": imageName, "repo": models.DB_REPO}
+
 	update := bson.M{
 		"$push": bson.M{
 			"image_ids":  imageIDWithTime, // Add the image ID with timestamp
@@ -87,11 +98,10 @@ func AddNewImageIDAndContainer(imageName, imageID, containerID, containerName, s
 }
 
 // GetImageDetails returns all image and container details for a specific image name
-func GetImageDetails(imageName, imageID string) (*Image, error) {
+func GetImageDetails(imageName string) (*Image, error) {
 	collection := db.Collection("images")
 	filter := bson.M{
-		"image_name":         imageName,
-		"image_ids.image_id": imageID, // Check if imageID exists in the array
+		"image_name": imageName,
 	}
 
 	var result Image
@@ -99,8 +109,6 @@ func GetImageDetails(imageName, imageID string) (*Image, error) {
 	if err != nil {
 		return nil, err
 	}
-
-	fmt.Print(&result)
 
 	return &result, nil
 }

@@ -3,6 +3,8 @@ package process
 import (
 	"automation/v/db"
 	"automation/v/internal/models"
+
+	"automation/v/internal/services/database"
 	"automation/v/queue"
 	"context"
 	"encoding/base64"
@@ -16,7 +18,6 @@ import (
 	"github.com/docker/docker/api/types/registry"
 	"github.com/docker/docker/client"
 	amqp "github.com/rabbitmq/amqp091-go"
-	"go.mongodb.org/mongo-driver/mongo"
 )
 
 type Credentials struct {
@@ -27,6 +28,7 @@ type Credentials struct {
 
 // DockerInit initializes Docker client, pulls the image, and saves associated container info to MongoDB
 func (c *Credentials) DockerInit(fullname string, ch *amqp.Channel) (*client.Client, error) {
+
 	fmt.Println("Initiating call to Docker daemon.")
 
 	// Docker registry authentication
@@ -55,11 +57,23 @@ func (c *Credentials) DockerInit(fullname string, ch *amqp.Channel) (*client.Cli
 
 	// Pull the image
 
-	fmt.Println("Trying to pull the latest image with id:", " ", models.Hooklist[0].Events[0].ImageID)
-	payload := fmt.Sprintf("registry.cybersolindev.com/%s/%s:%s", models.Hooklist[0].Events[0].RepoName, models.Hooklist[0].Events[0].FullName, models.Hooklist[0].Events[0].Tag)
+	webhooktask := models.Task // This should be populated from some source like a message queue
+
+	var payload *string
+
+	// Make sure webhooktask is populated correctly
+	if len(webhooktask.Events) == 0 {
+		return nil, fmt.Errorf("no events found in webhook task")
+	}
+
+	for _, b := range webhooktask.Events {
+		load := fmt.Sprintf("registry.cybersolindev.com/%s/%s:%s", b.RepoName, b.FullName, b.Tag)
+		payload = &load
+	}
+
 	authBytes, _ := json.Marshal(authentication)
 	authEncoded := base64.StdEncoding.EncodeToString(authBytes)
-	response, err := cli.ImagePull(ctx, payload, image.PullOptions{
+	response, err := cli.ImagePull(ctx, *payload, image.PullOptions{
 		RegistryAuth: authEncoded,
 	})
 	if err != nil {
@@ -73,7 +87,7 @@ func (c *Credentials) DockerInit(fullname string, ch *amqp.Channel) (*client.Cli
 	}
 
 	// Get actual image ID
-	imageInspect, _, err := cli.ImageInspectWithRaw(ctx, payload)
+	imageInspect, _, err := cli.ImageInspectWithRaw(ctx, *payload)
 	if err != nil {
 		return nil, fmt.Errorf("error inspecting image: %v", err)
 	}
@@ -85,7 +99,6 @@ func (c *Credentials) DockerInit(fullname string, ch *amqp.Channel) (*client.Cli
 		return nil, fmt.Errorf("error getting containers: %v", err)
 	}
 
-	var nameaddr string = ""
 	// For each container, gather details and save them
 	for _, container := range containers {
 		// Normalize the image name by removing the @sha256 part
@@ -97,9 +110,7 @@ func (c *Credentials) DockerInit(fullname string, ch *amqp.Channel) (*client.Cli
 			continue
 		}
 
-		nameaddr = fmt.Sprintf("%s/%s/%s", "registry.cybersolindev.com", models.Hooklist[0].Events[0].RepoName, fullname)
-
-		if containerDetails.Config.Image == nameaddr {
+		if containerDetails.Image == imageID || containerDetails.Image == *payload {
 			// Fetch container health status (check if health is configured)
 
 			health := "unknown"
@@ -108,63 +119,68 @@ func (c *Credentials) DockerInit(fullname string, ch *amqp.Channel) (*client.Cli
 			}
 
 			// Collect container info
-
 			containerID := container.ID
 			containerName := container.Names[0]
 			status := container.Status
+
+			if containerDetails.State.ExitCode == 0 {
+
+				fmt.Println("Currently working with new image", imageID)
+
+			}
+
 			createdAt := time.Unix(container.Created, 0).Format(time.RFC3339)
 			ports := []string{}
+
 			for port := range containerDetails.NetworkSettings.Ports {
 				ports = append(ports, fmt.Sprintf("%s:%s", port.Proto(), port.Port()))
 			}
 
 			// Check if the container is already saved in MongoDB
-			existingImage, err := db.GetImageDetails(fullname, imageID)
 
-			if err != nil && err != mongo.ErrNoDocuments {
+			if database.CheckList(containerID, *payload) {
 
-				fmt.Printf("Error retrieving image details from DB: %v\n", err)
-				continue
+				fmt.Println("Entry All ready exist")
 
-			}
-
-			// Check if the container is already associated with the image
-			isContainerPresent := false
-			if existingImage != nil {
-				for _, existingContainer := range existingImage.Containers {
-					if existingContainer.ContainerID == containerID {
-						isContainerPresent = true
-						break
-					}
-				}
-			}
-
-			if isContainerPresent {
-				fmt.Printf("Container %s already exists for image %s. Skipping update.\n", containerName, fullname)
-				continue
 			}
 
 			// Save the container info along with the image ID in MongoDB
-			err = db.AddNewImageIDAndContainer(fullname, imageID, containerID, containerName, status, health, createdAt, ports)
+
+			models.DB_REPO = &models.Repo{
+
+				FullName:    models.Task.Events[0].Project,
+				RepoName:    models.Task.Events[0].RepoName,
+				Tag:         models.Task.Events[0].Tag,
+				Project:     models.Task.Events[0].Project,
+				TriggerTime: models.Task.Events[0].TriggerTime,
+				ImageID:     models.Task.Events[0].ImageID,
+				ProjectType: models.Task.Events[0].ProjectType,
+			}
+
+			err = db.AddNewImageIDAndContainer(*payload, imageID, containerID, containerName, status, health, createdAt, ports)
 
 			if err != nil {
 				fmt.Printf("Error saving container %s details to DB: %v\n", containerName, err)
 				continue
 			}
 			fmt.Printf("Container %s details saved successfully for image %s.\n", containerName, fullname)
-
 		}
-
 	}
 
+	// Queue the update operation
 	record := models.Records{
+
 		Event:     "Updated",
 		Operation: "Insert",
 		ImageName: fullname,
 		ImageId:   imageID,
-		Time:      time.Now()}
+		Time:      time.Now(),
+	}
 
-	queue.BindQueue(&record, ch)
+	err = queue.BindQueue(&record, ch)
+	if err != nil {
+		fmt.Printf("Error binding to queue: %v\n", err)
+	}
 
-	return cli, err
+	return cli, nil
 }

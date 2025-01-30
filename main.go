@@ -13,10 +13,12 @@ import (
 
 func main() {
 	// Initialize Gin server
+	db.InitDB("mongodb://localhost:27017", "dock")
+
 	server := gin.Default()
-	db.InitDB("mongodb://localhost:27017", "dockhub")
-	cmds := models.Webhook{}
+
 	ch, err := queue.OpenExchange()
+
 	if err != nil {
 		fmt.Println(err)
 	}
@@ -33,10 +35,9 @@ func main() {
 	// Define a webhook endpoint
 	server.POST("/webhook", func(ctx *gin.Context) {
 
-		ctx.ShouldBindJSON(&cmds)
+		ctx.ShouldBindJSON(&models.Task)
 
-		cmds.Save()
-		_, err := cred.DockerInit(cmds.Events[0].FullName, ch)
+		_, err := cred.DockerInit(models.Task.Events[0].FullName, ch)
 		if err != nil {
 			fmt.Print(err)
 		}

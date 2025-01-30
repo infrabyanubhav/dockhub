@@ -13,14 +13,4 @@ type Webhook struct {
 	} `json:"events"`
 }
 
-// Initialize Hooklist as an empty slice
-var Hooklist []Webhook
-
-func (c *Webhook) Save() {
-	// Check if Hooklist is nil and initialize it if needed
-
-	Hooklist = append(Hooklist, *c)
-
-	// Append the new Webhook to the Hooklist
-
-}
+var Task *Webhook = &Webhook{}
