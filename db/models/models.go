@@ -34,10 +34,10 @@ type Logs struct {
 }
 
 type Imagemodel struct {
-	ImageName  string            `bson:"image_name"`
-	Repo       Repo              `bson:"repo"`
-	ImageIDs   []ImageIDWithTime `bson:"image_ids"` // Updated to include timestamp
-	Containers []Containermodel  `bson:"containers"`
+	ImageName string            `bson:"image_name"`
+	Repo      Repo              `bson:"repo"`
+	ImageIDs  []ImageIDWithTime `bson:"image_ids"` // Updated to include timestamp
+
 }
 
 // =====================================================
@@ -52,7 +52,7 @@ type Imagemodel struct {
 // In the future, this function should implement the logic to store the Imagemodel struct
 // into the appropriate database collection.
 
-func (img *Imagemodel) SaveInDB() {
+func (img *Imagemodel) SaveInDB() string {
 	// TODO: Implement database save logic
-	return
+	return "success"
 }

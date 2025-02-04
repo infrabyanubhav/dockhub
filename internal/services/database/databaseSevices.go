@@ -3,53 +3,28 @@ package database
 import (
 	"automation/v/db"
 	"fmt"
-
-	"go.mongodb.org/mongo-driver/mongo"
 )
 
 // CheckList verifies if a given containerID exists in MongoDB
-func CheckList(containerID string, imagename string) bool {
+func CheckList(imagename string) bool {
+
+	details, err := db.GetImageDetails(imagename)
+
+	if err != nil {
+
+		fmt.Println(err)
+
+	}
+
+	if details != nil {
+
+		return true
+	}
 
 	// Construct the image name
 
 	// Retrieve image details
 
-	fmt.Println(imagename)
-	details, err := db.GetImageDetails(imagename)
-	fmt.Println(details)
-	if err != nil {
-		// Handle database errors
-		if err == mongo.ErrNoDocuments {
-			fmt.Println("No matching container found in database.")
-			return false
-		}
-		fmt.Printf("Error retrieving image details from DB: %v\n", err)
-		return false
-	}
-
-	// Ensure `details` is not nil before using it
-	if details == nil {
-		fmt.Println("Retrieved image details are empty.")
-		return false
-	}
-
-	// Check if the container is already present
-	isContainerPresent := false
-	for _, existingContainer := range details.Containers {
-		if existingContainer.ContainerID == containerID {
-			isContainerPresent = true
-			break
-		}
-	}
-
-	// If the container exists, exit
-	if isContainerPresent {
-		fmt.Println("Container already exists, skipping update.")
-		return true
-	}
-
-	// If needed, add logic to process non-existing containers
-	fmt.Println("Container not found in database, proceed with necessary actions.")
 	return false
 }
 

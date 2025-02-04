@@ -2,10 +2,10 @@ package process
 
 import (
 	"automation/v/db"
+	dbmodel "automation/v/db/models"
 	"automation/v/internal/models"
+	"automation/v/internal/services"
 
-	"automation/v/internal/services/database"
-	"automation/v/queue"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -13,7 +13,6 @@ import (
 	"io"
 	"time"
 
-	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/image"
 	"github.com/docker/docker/api/types/registry"
 	"github.com/docker/docker/client"
@@ -40,6 +39,7 @@ func (c *Credentials) DockerInit(fullname string, ch *amqp.Channel) (*client.Cli
 
 	// Set up context with a timeout
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+
 	defer cancel()
 
 	// Initialize Docker client
@@ -94,93 +94,29 @@ func (c *Credentials) DockerInit(fullname string, ch *amqp.Channel) (*client.Cli
 	imageID := imageInspect.ID
 
 	// Get container details
-	containers, err := cli.ContainerList(ctx, container.ListOptions{All: true})
+
+	// Save the container info along with the image ID in MongoDB
+
+	dbmodel.DB_REPO = &dbmodel.Repo{
+
+		FullName:    models.Task.Events[0].Project,
+		RepoName:    models.Task.Events[0].RepoName,
+		Tag:         models.Task.Events[0].Tag,
+		Project:     models.Task.Events[0].Project,
+		TriggerTime: models.Task.Events[0].TriggerTime,
+		ImageID:     models.Task.Events[0].ImageID,
+		ProjectType: models.Task.Events[0].ProjectType,
+	}
+
+	err = db.AddNewImageIDAndContainer(*payload, imageID)
+
 	if err != nil {
-		return nil, fmt.Errorf("error getting containers: %v", err)
+		fmt.Printf("Error saving container %s details to DB: %v\n", imageID, err)
+		return cli, err
 	}
+	fmt.Println("Container details saved successfully for image", *payload)
 
-	// For each container, gather details and save them
-	for _, container := range containers {
-		// Normalize the image name by removing the @sha256 part
-
-		containerDetails, err := cli.ContainerInspect(ctx, container.ID)
-
-		if err != nil {
-			fmt.Printf("Error inspecting container %s: %v\n", container.ID, err)
-			continue
-		}
-
-		if containerDetails.Image == imageID || containerDetails.Image == *payload {
-			// Fetch container health status (check if health is configured)
-
-			health := "unknown"
-			if containerDetails.State.Health != nil {
-				health = containerDetails.State.Health.Status
-			}
-
-			// Collect container info
-			containerID := container.ID
-			containerName := container.Names[0]
-			status := container.Status
-
-			if containerDetails.State.ExitCode == 0 {
-
-				fmt.Println("Currently working with new image", imageID)
-
-			}
-
-			createdAt := time.Unix(container.Created, 0).Format(time.RFC3339)
-			ports := []string{}
-
-			for port := range containerDetails.NetworkSettings.Ports {
-				ports = append(ports, fmt.Sprintf("%s:%s", port.Proto(), port.Port()))
-			}
-
-			// Check if the container is already saved in MongoDB
-
-			if database.CheckList(containerID, *payload) {
-
-				fmt.Println("Entry All ready exist")
-
-			}
-
-			// Save the container info along with the image ID in MongoDB
-
-			models.DB_REPO = &models.Repo{
-
-				FullName:    models.Task.Events[0].Project,
-				RepoName:    models.Task.Events[0].RepoName,
-				Tag:         models.Task.Events[0].Tag,
-				Project:     models.Task.Events[0].Project,
-				TriggerTime: models.Task.Events[0].TriggerTime,
-				ImageID:     models.Task.Events[0].ImageID,
-				ProjectType: models.Task.Events[0].ProjectType,
-			}
-
-			err = db.AddNewImageIDAndContainer(*payload, imageID, containerID, containerName, status, health, createdAt, ports)
-
-			if err != nil {
-				fmt.Printf("Error saving container %s details to DB: %v\n", containerName, err)
-				continue
-			}
-			fmt.Printf("Container %s details saved successfully for image %s.\n", containerName, fullname)
-		}
-	}
-
-	// Queue the update operation
-	record := models.Records{
-
-		Event:     "Updated",
-		Operation: "Insert",
-		ImageName: fullname,
-		ImageId:   imageID,
-		Time:      time.Now(),
-	}
-
-	err = queue.BindQueue(&record, ch)
-	if err != nil {
-		fmt.Printf("Error binding to queue: %v\n", err)
-	}
+	services.Containerexec(cli, ctx, payload)
 
 	return cli, nil
 }
