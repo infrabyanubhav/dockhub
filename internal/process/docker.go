@@ -2,10 +2,8 @@ package process
 
 import (
 	"automation/v/db"
-	dbmodel "automation/v/db/models"
 	"automation/v/internal/controller"
 	"automation/v/internal/models"
-
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -25,8 +23,7 @@ type Credentials struct {
 }
 
 // DockerInit initializes Docker client, pulls the image, and saves associated container info to MongoDB
-func (c *Credentials) DockerInit(fullname string) (string, error) {
-
+func (c *Credentials) DockerInit() (string, error) {
 	fmt.Println("Initiating call to Docker daemon.")
 
 	// Docker registry authentication
@@ -38,7 +35,6 @@ func (c *Credentials) DockerInit(fullname string) (string, error) {
 
 	// Set up context with a timeout
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-
 	defer cancel()
 
 	// Initialize Docker client
@@ -54,31 +50,26 @@ func (c *Credentials) DockerInit(fullname string) (string, error) {
 	}
 	fmt.Println("Login Successful:", message.Status)
 
-	// Pull the image
-
+	// Initialize webhooktask
 	webhooktask := models.Task // This should be populated from some source like a message queue
 
-	var payload *string
+	// Use the adapter method to convert webhooktask data to an Event
+	event := webhooktask.Adapter()
 
-	// Make sure webhooktask is populated correctly
-	if len(webhooktask.Events) == 0 {
-
-		return "", fmt.Errorf("no events found in webhook task")
-
+	// Ensure the event is valid (non-nil)
+	if event == nil {
+		return "", fmt.Errorf("no valid event found in webhook task")
 	}
 
-	for _, b := range webhooktask.Events {
+	// Prepare payload for pulling the Docker image
+	payload := event.ResourceURL
 
-		load := fmt.Sprintf("registry.cybersolindev.com/%s/%s:%s", b.RepoName, b.FullName, b.Tag)
-
-		payload = &load
-	}
-
+	// Convert authentication to base64 encoded string
 	authBytes, _ := json.Marshal(authentication)
-
 	authEncoded := base64.StdEncoding.EncodeToString(authBytes)
 
-	response, err := cli.ImagePull(ctx, *payload, image.PullOptions{
+	// Pull the image from the registry
+	response, err := cli.ImagePull(ctx, payload, image.PullOptions{
 		RegistryAuth: authEncoded,
 	})
 	if err != nil {
@@ -91,37 +82,26 @@ func (c *Credentials) DockerInit(fullname string) (string, error) {
 		return "", fmt.Errorf("error reading image pull response: %v", err)
 	}
 
-	// Get actual image ID
-	imageInspect, _, err := cli.ImageInspectWithRaw(ctx, *payload)
+	// Get the actual image ID after pulling
+	imageInspect, _, err := cli.ImageInspectWithRaw(ctx, payload)
 	if err != nil {
 		return "", fmt.Errorf("error inspecting image: %v", err)
 	}
 	imageID := imageInspect.ID
 
-	// Get container details
-
-	// Save the container info along with the image ID in MongoDB
-
-	dbmodel.DB_REPO = &dbmodel.Repo{
-
-		FullName:    models.Task.Events[0].Project,
-		RepoName:    models.Task.Events[0].RepoName,
-		Tag:         models.Task.Events[0].Tag,
-		Project:     models.Task.Events[0].Project,
-		TriggerTime: models.Task.Events[0].TriggerTime,
-		ImageID:     models.Task.Events[0].ImageID,
-		ProjectType: models.Task.Events[0].ProjectType,
-	}
-
-	err = db.AddNewImageIDAndContainer(*payload, imageID)
-
+	// Save the container and image details to MongoDB
+	err = db.AddNewImageIDAndContainer(payload, imageID)
 	if err != nil {
 		fmt.Printf("Error saving container %s details to DB: %v\n", imageID, err)
 		return "", err
 	}
-	fmt.Println("Container details saved successfully for image", *payload)
+	fmt.Println("Container details saved successfully for image", payload)
 
-	controller.ContainerExec(cli, ctx, payload)
+	// Execute commands inside the container (if required)
+	_, err = controller.ContainerExec(cli, ctx, &payload)
+	if err != nil {
+		return "", fmt.Errorf("error executing commands in container: %v", err)
+	}
 
 	return "SUCCESS", nil
 }

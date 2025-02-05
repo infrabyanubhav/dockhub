@@ -33,7 +33,7 @@ func main() {
 
 		ctx.ShouldBindJSON(&models.Task)
 
-		_, err := cred.DockerInit(models.Task.Events[0].FullName)
+		_, err := cred.DockerInit()
 
 		if err != nil {
 
