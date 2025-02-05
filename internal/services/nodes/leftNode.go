@@ -16,10 +16,12 @@ func CreateTree(cli *client.Client, ctx context.Context, imagename *string) (mod
 
 	// Initialize node instances
 	nodeInstanceLeft := models.Nodes{}
+
 	nodeInstanceRight := models.Nodes{}
 
 	// Get image details using the imagename
 	image, err := db.GetImageDetails(*imagename)
+
 	if err != nil {
 		// Return error if image details can't be fetched
 		return nodeInstanceLeft, nodeInstanceRight, fmt.Errorf("error getting image details: %v", err)
@@ -29,29 +31,32 @@ func CreateTree(cli *client.Client, ctx context.Context, imagename *string) (mod
 	if len(image.ImageIDs) < 2 {
 
 		update.UpdateContainers(*cli, ctx, image.ImageIDs[0].ImageID)
-		return nodeInstanceLeft, nodeInstanceRight, fmt.Errorf("not enough images to create nodes")
+
+		return nodeInstanceLeft, nodeInstanceRight, fmt.Errorf("Running Container using imageID", image.ImageIDs[0].ImageID)
+
 	}
 
 	// Sort ImageIDs by Timestamp (assuming Timestamp is a string in RFC3339 format)
 	sort.SliceStable(image.ImageIDs, func(i, j int) bool {
 		// Compare the timestamps directly as strings in RFC3339 format
 		return image.ImageIDs[i].AddedAt > image.ImageIDs[j].AddedAt
+
 	})
 
 	// Take the latest two images (after sorting by timestamp)
 	latestImages := image.ImageIDs[:2]
 
 	//left will update the node with latest image
-	nodeInstanceRight.ID = latestImages[1].ImageID
+	nodeInstanceLeft.ID = latestImages[0].ImageID
 
 	// Process right node with the second most recent image which is running image image and have container assigned to it
-	nodeInstanceLeft.ID = latestImages[0].ImageID
-	updatedLeft := RightNode(*cli, ctx, latestImages[0].ImageID)
-	nodeInstanceLeft.ContainerID = append(nodeInstanceLeft.ContainerID, updatedLeft...)
+	nodeInstanceRight.ID = latestImages[1].ImageID
+
+	updatedRight := RightNode(*cli, ctx, latestImages[1].ImageID)
+
+	nodeInstanceRight.ContainerID = append(nodeInstanceRight.ContainerID, updatedRight...)
 
 	// Return the updated nodes
-
-	fmt.Println(nodeInstanceLeft.ID, nodeInstanceRight.ID)
 
 	return nodeInstanceLeft, nodeInstanceRight, nil
 }

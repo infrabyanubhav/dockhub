@@ -13,7 +13,8 @@ func CreateTask(cli client.Client, ctx context.Context, left models.Nodes, right
 
 	// Get list of containers from right node
 
-	fmt.Println("UPdating task qeue")
+	fmt.Println("Updating task qeue")
+
 	for _, containerID := range right.ContainerID {
 
 		models.StartTask.Q = append(models.StartTask.Q, containerID)

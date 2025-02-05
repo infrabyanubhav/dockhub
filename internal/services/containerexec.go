@@ -20,6 +20,12 @@ func Containerexec(cli *client.Client, ctx context.Context, payload *string) (st
 		fmt.Println(err)
 	}
 
+	if len(right.ContainerID) == 0 {
+
+		update.UpdateContainers(*cli, ctx, left.ID)
+
+	}
+
 	utils.CreateTask(*cli, ctx, left, right)
 
 	for _, containerID := range models.StartTask.Q {
@@ -48,6 +54,8 @@ func Containerexec(cli *client.Client, ctx context.Context, payload *string) (st
 		}
 
 	}
+
+	utils.ClearResources()
 
 	return "SUCCESS", nil
 

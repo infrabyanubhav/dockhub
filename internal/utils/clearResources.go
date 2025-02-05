@@ -7,6 +7,7 @@ import (
 func ClearResources() {
 
 	models.StartTask.Q = nil
+
 	models.Task = nil
 
 }

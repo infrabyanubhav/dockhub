@@ -35,20 +35,26 @@ func UpdateContainers(cli client.Client, ctx context.Context, imageID string) (s
 
 	// Define port bindings (mapping host ports to container ports)
 	portBindings := nat.PortMap{
+
 		"80/tcp": []nat.PortBinding{
+
 			{HostIP: "127.0.0.1", HostPort: "80"},
 		},
+
 		"443/tcp": []nat.PortBinding{
+
 			{HostIP: "127.0.0.1", HostPort: "443"},
 		},
 	}
 
 	// Create the container with the health check and port bindings
 	response, err := cli.ContainerCreate(ctx, &container.Config{
+
 		Image:        imageID,
 		Healthcheck:  &healthCheck,
 		ExposedPorts: exposedPorts,
 	}, &container.HostConfig{
+
 		PortBindings: portBindings,
 	}, &network.NetworkingConfig{}, &v1.Platform{}, name)
 
@@ -66,5 +72,6 @@ func UpdateContainers(cli client.Client, ctx context.Context, imageID string) (s
 	}
 
 	// Return the container ID if creation is successful
+
 	return response.ID, nil
 }
