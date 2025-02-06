@@ -64,14 +64,7 @@ func UpdateContainers(cli client.Client, ctx context.Context, imageID string) (s
 		return "unknown", err
 	}
 
-	// Start the container
-	err = cli.ContainerStart(ctx, response.ID, container.StartOptions{})
-	if err != nil {
-		fmt.Println("Error starting the container:", err)
-		return "error", err
-	}
-
-	// Return the container ID if creation is successful
+	cli.ContainerStart(ctx, response.ID, container.StartOptions{})
 
 	return response.ID, nil
 }

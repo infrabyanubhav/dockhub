@@ -9,9 +9,7 @@ import (
 )
 
 // RightNode function updates the Right node with containers matching imageID
-func RightNode(cli client.Client, ctx context.Context, imageID string) []string {
-
-	var cntlist []string
+func RightNode(cli client.Client, ctx context.Context, imageID string) {
 
 	// Fetch container list
 	list, err := cli.ContainerList(ctx, container.ListOptions{All: true})
@@ -20,20 +18,27 @@ func RightNode(cli client.Client, ctx context.Context, imageID string) []string 
 
 		fmt.Println("Error listing containers:", err)
 
-		return nil
+		return
 	}
 
 	// Iterate through containers and update Right node
+
+	cntlist := &ContainerNode{}
+
+	inf := &ContainerInformation{}
 
 	for _, cnt := range list {
 
 		if cnt.ImageID == imageID {
 
-			cntlist = append(cntlist, cnt.ID)
+			inf.id = cnt.ID
+
+			cntlist.ContainerID = append(cntlist.ContainerID, *inf)
+
+			List = append(List, *cntlist)
 
 		}
 
 	}
 
-	return cntlist
 }

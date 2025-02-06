@@ -4,6 +4,7 @@ import (
 	"automation/v/db"
 	"automation/v/internal/controller"
 	"automation/v/internal/models"
+	"automation/v/internal/services/auth"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -12,26 +13,13 @@ import (
 	"time"
 
 	"github.com/docker/docker/api/types/image"
-	"github.com/docker/docker/api/types/registry"
+
 	"github.com/docker/docker/client"
 )
 
-type Credentials struct {
-	Username string
-	Password string
-	Url      string
-}
-
 // DockerInit initializes Docker client, pulls the image, and saves associated container info to MongoDB
-func (c *Credentials) DockerInit() (string, error) {
+func DockerInit() (string, error) {
 	fmt.Println("Initiating call to Docker daemon.")
-
-	// Docker registry authentication
-	authentication := &registry.AuthConfig{
-		Username:      c.Username,
-		Password:      c.Password,
-		ServerAddress: c.Url,
-	}
 
 	// Set up context with a timeout
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
@@ -44,11 +32,13 @@ func (c *Credentials) DockerInit() (string, error) {
 	}
 
 	// Registry login
-	message, err := cli.RegistryLogin(ctx, *authentication)
+
+	message, err := auth.Auth(*cli, ctx)
 	if err != nil {
-		return "", fmt.Errorf("failed to authenticate with registry: %v", err)
+
+		fmt.Println(err)
+
 	}
-	fmt.Println("Login Successful:", message.Status)
 
 	// Initialize webhooktask
 	webhooktask := models.Task // This should be populated from some source like a message queue
@@ -65,7 +55,7 @@ func (c *Credentials) DockerInit() (string, error) {
 	payload := event.ResourceURL
 
 	// Convert authentication to base64 encoded string
-	authBytes, _ := json.Marshal(authentication)
+	authBytes, _ := json.Marshal(message)
 	authEncoded := base64.StdEncoding.EncodeToString(authBytes)
 
 	// Pull the image from the registry

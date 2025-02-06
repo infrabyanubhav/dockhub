@@ -52,9 +52,17 @@ func CreateTree(cli *client.Client, ctx context.Context, imagename *string) (mod
 	// Process right node with the second most recent image which is running image image and have container assigned to it
 	nodeInstanceRight.ID = latestImages[1].ImageID
 
-	updatedRight := RightNode(*cli, ctx, latestImages[1].ImageID)
+	RightNode(*cli, ctx, latestImages[1].ImageID)
 
-	nodeInstanceRight.ContainerID = append(nodeInstanceRight.ContainerID, updatedRight...)
+	for _, cntlist := range List {
+
+		for _, cntinf := range cntlist.ContainerID {
+
+			nodeInstanceRight.ContainerID = append(nodeInstanceRight.ContainerID, cntinf.id)
+
+		}
+
+	}
 
 	// Return the updated nodes
 

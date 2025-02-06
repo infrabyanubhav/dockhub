@@ -19,21 +19,18 @@ func main() {
 	fmt.Printf("Successfully created an exchange")
 
 	// Define credentials for Docker registry login
-	cred := &process.Credentials{
-
-		Username: "admin",
-
-		Password: "cysi@2905",
-
-		Url: "https://registry.cybersolindev.com",
-	}
 
 	// Define a webhook endpoint
 	server.POST("/webhook", func(ctx *gin.Context) {
 
 		ctx.ShouldBindJSON(&models.Task)
 
-		_, err := cred.DockerInit()
+		_, err := process.DockerInit()
+
+		if err != nil {
+
+			fmt.Println("Error initialising docker demon")
+		}
 
 		if err != nil {
 
