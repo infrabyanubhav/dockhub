@@ -1,2 +1,12 @@
 # Ignore Go module files
 go.sum
+
+# Snyk Security Extension - AI Rules (auto-generated)
+.cursor/rules/snyk_rules.mdc
+
+# Environment variables
+.env
+
+# IDE files
+.vscode/
+.idea/

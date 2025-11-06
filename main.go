@@ -6,13 +6,32 @@ import (
 	"automation/v/internal/process"
 	"fmt"
 	"net/http"
+	"os"
 
 	"github.com/gin-gonic/gin"
+	"github.com/joho/godotenv"
 )
 
 func main() {
+	// Load environment variables from .env file
+	if err := godotenv.Load(); err != nil {
+		fmt.Println("Warning: Error loading .env file:", err)
+	}
+
+	// Get MongoDB connection details from environment variables
+	mongoURI := os.Getenv("MONGODB_URI")
+	mongoDBName := os.Getenv("MONGODB_DB_NAME")
+
+	// Use defaults if environment variables are not set
+	if mongoURI == "" {
+		mongoURI = "mongodb://localhost:27017"
+	}
+	if mongoDBName == "" {
+		mongoDBName = "dock"
+	}
+
 	// Initialize Gin server
-	db.InitDB("mongodb://localhost:27017", "dock")
+	db.InitDB(mongoURI, mongoDBName)
 
 	server := gin.Default()
 
@@ -48,8 +67,14 @@ func main() {
 		})
 	})
 
-	// Start the Gin server on port 1200
-	err := server.Run(":1200")
+	// Get server port from environment variable
+	port := os.Getenv("SERVER_PORT")
+	if port == "" {
+		port = "1200"
+	}
+
+	// Start the Gin server
+	err := server.Run(":" + port)
 
 	if err != nil {
 
